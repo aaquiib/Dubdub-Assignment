@@ -15,3 +15,11 @@ cp .env.example .env   # then add your API keys
 ```
 uv run pytest
 ```
+
+## News
+
+Articles come from the Guardian (free developer key) and are saved in `data/cache/news`.
+
+```
+uv run python -m crossword_engine.news 2026-12-30
+```

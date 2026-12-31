@@ -1,0 +1,124 @@
+"""Gets one day's news from the Guardian and keeps a local copy.
+
+Usage: python -m crossword_engine.news 2026-12-30 [more dates ...]
+"""
+
+import os
+import re
+import sys
+from datetime import UTC, date, datetime
+from pathlib import Path
+
+import httpx
+from dotenv import load_dotenv
+from pydantic import BaseModel, TypeAdapter
+
+API_URL = "https://content.guardianapis.com/search"
+CACHE = Path("data/cache/news")
+SECTIONS = {
+    "sports": ["sport", "football"],
+    "entertainment": ["film", "music", "tv-and-radio"],
+    "current_affairs": ["politics", "business", "technology"],
+}
+PER_TOPIC = 4  # kept small so a persona's reading fits Groq's per-minute token limit
+MIN_WORDS = 150  # shorter pieces are captions and notices
+MAX_WORDS = 350
+
+
+class NewsError(Exception):
+    pass
+
+
+class Article(BaseModel):
+    id: str
+    title: str
+    url: str
+    published_date: date
+    topic: str
+    body: str
+
+
+def get_news(day: date, client: httpx.Client | None = None, cache: Path = CACHE) -> list[Article]:
+    """Return the day's articles, 4 per topic, fetching them only the first time."""
+    if day >= datetime.now(UTC).date():
+        raise NewsError(f"{day} is not over yet, so its news is incomplete")
+    path = cache / f"{day}.json"
+    articles = TypeAdapter(list[Article])
+    if path.exists():
+        return articles.validate_json(path.read_bytes())
+
+    client = client or httpx.Client(timeout=30)
+    news = [a for topic in SECTIONS for a in _fetch_topic(topic, day, client)]
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_bytes(articles.dump_json(news, indent=2))
+    return news
+
+
+def _fetch_topic(topic: str, day: date, client: httpx.Client) -> list[Article]:
+    load_dotenv()
+    key = os.environ.get("GUARDIAN_API_KEY")
+    if not key:
+        raise NewsError("GUARDIAN_API_KEY is missing: add it to .env")
+    response = client.get(
+        API_URL,
+        params={
+            "api-key": key,
+            "section": "|".join(SECTIONS[topic]),
+            "from-date": day.isoformat(),
+            "to-date": day.isoformat(),
+            "type": "article",
+            "show-fields": "headline,bodyText",
+            "page-size": 50,
+        },
+    )
+    # Not raise_for_status(): its message includes the URL, and so the API key.
+    if response.status_code != 200:
+        raise NewsError(f"Guardian API returned {response.status_code} for {topic} on {day}")
+
+    by_section: dict[str, list[Article]] = {s: [] for s in SECTIONS[topic]}
+    for item in response.json()["response"]["results"]:
+        fields = item.get("fields", {})
+        body = " ".join(fields.get("bodyText", "").split())
+        published = item["webPublicationDate"][:10]
+        if published != day.isoformat() or len(body.split()) < MIN_WORDS:
+            continue
+        by_section.setdefault(item["sectionId"], []).append(
+            Article(
+                id=item["id"],
+                title=fields.get("headline") or item["webTitle"],
+                url=item["webUrl"],
+                published_date=published,
+                topic=topic,
+                body=_trim(body),
+            )
+        )
+    picked = _take_turns(list(by_section.values()), PER_TOPIC)
+    if len(picked) < PER_TOPIC:
+        raise NewsError(f"only {len(picked)} usable {topic} articles on {day}")
+    return picked
+
+
+def _take_turns(groups: list[list[Article]], limit: int) -> list[Article]:
+    """Take one article from each section in turn, so no section crowds out the rest."""
+    longest = max(map(len, groups))
+    return [g[i] for i in range(longest) for g in groups if i < len(g)][:limit]
+
+
+def _trim(text: str) -> str:
+    """Cut to MAX_WORDS, ending on a full sentence where possible."""
+    words = text.split()
+    if len(words) <= MAX_WORDS:
+        return text
+    cut = " ".join(words[:MAX_WORDS])
+    ends = [m.end() for m in re.finditer(r"[.!?][\"'”’]?(?=\s)", cut)]
+    return cut[: ends[-1]] if ends else cut
+
+
+if __name__ == "__main__":
+    try:
+        for arg in sys.argv[1:]:
+            print(arg)
+            for a in get_news(date.fromisoformat(arg)):
+                print(f"  {a.topic:16} {len(a.body.split()):4} words  {a.title}")
+    except NewsError as e:
+        sys.exit(f"error: {e}")

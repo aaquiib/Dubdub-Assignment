@@ -20,4 +20,9 @@ build-backend = "uv_build"
 [dependency-groups]
 dev = [
     "pytest>=9.2.0",
+    "pytest-xdist>=3.9.0",
 ]
+
+[tool.pytest.ini_options]
+addopts = "-n 4"
+testpaths = ["tests"]
