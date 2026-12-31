@@ -1,0 +1,16 @@
+# secrets
+.env
+
+# python
+.venv/
+__pycache__/
+*.py[cod]
+.pytest_cache/
+*.egg-info/
+dist/
+
+# fetched article text and cached LLM responses (rebuilt by the code)
+data/cache/
+
+# assignment brief (not ours to republish)
+PS/*.pdf
