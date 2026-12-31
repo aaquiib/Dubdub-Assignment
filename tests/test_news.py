@@ -13,14 +13,18 @@ def api_key(monkeypatch):
     monkeypatch.setenv("GUARDIAN_API_KEY", "secret-key")
 
 
-def item(section, n, day="2026-12-30", words=400):
+NAMES = ["Apple", "Bravo", "Cedar", "Delta", "Eagle"]
+
+
+def item(section, n, day="2026-12-30", words=400, title=None):
+    title = title or f"{NAMES[n % 5]} wins"
     return {
         "id": f"{section}/{n}",
         "sectionId": section,
-        "webTitle": f"{section} story {n}",
+        "webTitle": title,
         "webUrl": f"https://www.theguardian.com/{section}/{n}",
         "webPublicationDate": f"{day}T09:00:00Z",
-        "fields": {"headline": f"{section} story {n}", "bodyText": "Ten words make up this one very short plain sentence. " * (words // 10)},
+        "fields": {"headline": title, "bodyText": "Ten words make up this one very short plain sentence. " * (words // 10)},
     }
 
 
@@ -79,3 +83,17 @@ def test_errors_do_not_leak_the_key(tmp_path):
 def test_unfinished_day_is_refused(tmp_path):
     with pytest.raises(NewsError, match="not over"):
         get_news(datetime.now(UTC).date(), cache=tmp_path)
+
+
+def test_repeated_stories_and_call_outs_are_skipped(tmp_path):
+    def items(sections):
+        s = sections[0]
+        return [
+            item(s, 90, title="Can Gucci boss stay on after comments about customers?"),
+            item(s, 91, title="Gucci battles PR disaster after boss insults customers"),
+            item(s, 92, title="Do you work for Poundstretcher? Tell us how you are affected"),
+            *[item(s, n) for n in range(3)],
+        ]
+
+    ids = {a.id.split("/")[1] for a in get_news(DAY, fake_guardian(items), tmp_path)}
+    assert ids == {"90", "0", "1", "2"}

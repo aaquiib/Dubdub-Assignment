@@ -23,6 +23,7 @@ SECTIONS = {
 PER_TOPIC = 4  # kept small so a persona's reading fits Groq's per-minute token limit
 MIN_WORDS = 150  # shorter pieces are captions and notices
 MAX_WORDS = 350
+CALL_OUT = re.compile(r"^(do|did|are|have|were) you\b|\b(tell|share with) us\b", re.IGNORECASE)
 
 
 class NewsError(Exception):
@@ -82,10 +83,13 @@ def _fetch_topic(topic: str, day: date, client: httpx.Client) -> list[Article]:
         published = item["webPublicationDate"][:10]
         if published != day.isoformat() or len(body.split()) < MIN_WORDS:
             continue
+        title = " ".join((fields.get("headline") or item["webTitle"]).split())
+        if CALL_OUT.search(title):
+            continue
         by_section.setdefault(item["sectionId"], []).append(
             Article(
                 id=item["id"],
-                title=fields.get("headline") or item["webTitle"],
+                title=title,
                 url=item["webUrl"],
                 published_date=published,
                 topic=topic,
@@ -99,9 +103,20 @@ def _fetch_topic(topic: str, day: date, client: httpx.Client) -> list[Article]:
 
 
 def _take_turns(groups: list[list[Article]], limit: int) -> list[Article]:
-    """Take one article from each section in turn, so no section crowds out the rest."""
-    longest = max(map(len, groups))
-    return [g[i] for i in range(longest) for g in groups if i < len(g)][:limit]
+    """Take one article from each section in turn, skipping repeats of a story already picked."""
+    picked: list[Article] = []
+    for i in range(max(map(len, groups))):
+        for group in groups:
+            if i < len(group) and not any(_same_story(group[i], a) for a in picked):
+                picked.append(group[i])
+    return picked[:limit]
+
+
+def _same_story(a: Article, b: Article) -> bool:
+    def key_words(title: str) -> set[str]:
+        return set(re.findall(r"[a-z]{4,}", title.lower()))
+
+    return len(key_words(a.title) & key_words(b.title)) >= 3
 
 
 def _trim(text: str) -> str:
@@ -115,6 +130,7 @@ def _trim(text: str) -> str:
 
 
 if __name__ == "__main__":
+    sys.stdout.reconfigure(encoding="utf-8")
     try:
         for arg in sys.argv[1:]:
             print(arg)
