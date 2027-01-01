@@ -15,7 +15,7 @@ from .models import Attempt, Play, Puzzle
 from .news import Article
 
 MODEL = "openai/gpt-oss-20b"
-LOOKS = 3  # how many times a persona goes over the open clues
+LOOKS = 2  # once for what it is sure of, once more with the crossing letters
 SURE = 60  # confidence needed to write a word in before the last look
 
 
