@@ -6,6 +6,7 @@ Usage: python -m crossword_engine.news 2026-12-30 [more dates ...]
 import os
 import re
 import sys
+import time
 from datetime import UTC, date, datetime
 from pathlib import Path
 
@@ -23,7 +24,12 @@ SECTIONS = {
 PER_TOPIC = 4  # kept small so a persona's reading fits Groq's per-minute token limit
 MIN_WORDS = 150  # shorter pieces are captions and notices
 MAX_WORDS = 350
-CALL_OUT = re.compile(r"^(do|did|are|have|were) you\b|\b(tell|share with) us\b", re.IGNORECASE)
+# Headlines that do not belong in a puzzle: questions to readers, and deaths.
+SKIP = re.compile(
+    r"^(do|did|are|have|were) you\b|\b(tell|share with) us\b"
+    r"|\b(obituary|dies|died|dead|deaths?|killed|murder(ed)?|rape|abuse|sexual assault)\b",
+    re.IGNORECASE,
+)
 
 
 class NewsError(Exception):
@@ -48,8 +54,12 @@ def get_news(day: date, client: httpx.Client | None = None, cache: Path = CACHE)
     if path.exists():
         return articles.validate_json(path.read_bytes())
 
+    pause = 0 if client else 1.1  # the free key allows one request a second
     client = client or httpx.Client(timeout=30)
-    news = [a for topic in SECTIONS for a in _fetch_topic(topic, day, client)]
+    news = []
+    for topic in SECTIONS:
+        news += _fetch_topic(topic, day, client)
+        time.sleep(pause)
     path.parent.mkdir(parents=True, exist_ok=True)
     path.write_bytes(articles.dump_json(news, indent=2))
     return news
@@ -84,7 +94,7 @@ def _fetch_topic(topic: str, day: date, client: httpx.Client) -> list[Article]:
         if published != day.isoformat() or len(body.split()) < MIN_WORDS:
             continue
         title = " ".join((fields.get("headline") or item["webTitle"]).split())
-        if CALL_OUT.search(title):
+        if SKIP.search(title):
             continue
         by_section.setdefault(item["sectionId"], []).append(
             Article(

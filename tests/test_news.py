@@ -85,13 +85,14 @@ def test_unfinished_day_is_refused(tmp_path):
         get_news(datetime.now(UTC).date(), cache=tmp_path)
 
 
-def test_repeated_stories_and_call_outs_are_skipped(tmp_path):
+def test_repeats_call_outs_and_deaths_are_skipped(tmp_path):
     def items(sections):
         s = sections[0]
         return [
             item(s, 90, title="Can Gucci boss stay on after comments about customers?"),
             item(s, 91, title="Gucci battles PR disaster after boss insults customers"),
             item(s, 92, title="Do you work for Poundstretcher? Tell us how you are affected"),
+            item(s, 93, title="Goalkeeper and cup hero dies aged 54"),
             *[item(s, n) for n in range(3)],
         ]
 

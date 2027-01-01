@@ -16,6 +16,7 @@ EMPTY = "#"
 CROSSING_BONUS = 0.5  # how much one extra crossing is worth next to a word's own score
 
 BRANCHES = 4  # options tried at each step before backing up
+MAX_PER_SOURCE = 2  # so that one story does not fill the puzzle
 MAX_STEPS = 60  # placements tried before giving up on a start
 
 Cells = dict[tuple[int, int], str]
@@ -28,6 +29,7 @@ class Candidate:
     answer: str
     score: float = 1.0  # how much the creator wants this word
     group: str = ""  # which quota this word counts towards
+    source: str = ""  # the article it came from; "" means no limit
 
 
 @dataclass(frozen=True)
@@ -130,10 +132,15 @@ def _grow(
         cells = {**cells, **new}
         chosen = {p.candidate.answer for p in placed}
         used = Counter(p.candidate.group for p in placed)
+        full = {
+            s for s, n in Counter(p.candidate.source for p in placed).items() if s and n >= MAX_PER_SOURCE
+        }
         words = [
             c
             for c in candidates
-            if c.answer not in chosen and (quotas is None or used[c.group] < quotas[c.group])
+            if c.answer not in chosen
+            and c.source not in full
+            and (quotas is None or used[c.group] < quotas[c.group])
         ]
         # Old options stay legal unless the new word blocks them; new ones must cross it.
         allowed = {c.answer for c in words}
