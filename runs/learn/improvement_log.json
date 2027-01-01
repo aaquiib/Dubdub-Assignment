@@ -1,0 +1,235 @@
+[
+  {
+    "round": 1,
+    "news_date": "2026-12-22",
+    "words_solved": {
+      "sports_fan": 3,
+      "entertainment_fan": 4,
+      "current_affairs_fan": 2
+    },
+    "gave_up": [
+      "sports_fan"
+    ],
+    "personas_on_target": 0,
+    "puzzle_plan": {
+      "slots": {
+        "sports/headline": 1,
+        "sports/body": 1,
+        "entertainment/headline": 1,
+        "entertainment/body": 2,
+        "current_affairs/headline": 1,
+        "current_affairs/body": 2
+      },
+      "directness": {
+        "headline": 3,
+        "body": 3
+      },
+      "expected_solves": {
+        "sports_fan": 5.0,
+        "entertainment_fan": 5.0,
+        "current_affairs_fan": 5.0
+      }
+    },
+    "unresolved_clue_notes": [],
+    "diagnosis": "The incorrect guesses (ALIENS, ARTS, REMO, INNOVATE) show that the clues were too vague or pointed to related concepts rather than the target word.",
+    "changes": [
+      "headline words: 3 -> 8",
+      "body words: 5 -> 0",
+      "new rule: Give a uniquely identifying detail that only the answer possesses.",
+      "new rule: Avoid generic descriptors that could apply to many items in the same category.",
+      "new rule: Do not rely on broad themes (e.g., “films starring…”) without a precise hook.",
+      "new rule: Exclude synonyms or related words that could be plausible alternate answers.",
+      "new rule: Make sure the clue’s wording matches the grammatical form of the answer.",
+      "new rule: Never include any part of the answer’s spelling in the clue."
+    ],
+    "creator_before": {
+      "chance_of_solving": {
+        "own_headline": {
+          "1": 0.38,
+          "2": 0.5,
+          "3": 0.62
+        },
+        "own_body": {
+          "1": 0.38,
+          "2": 0.5,
+          "3": 0.62
+        },
+        "other_headline": {
+          "1": 0.38,
+          "2": 0.5,
+          "3": 0.62
+        },
+        "other_body": {
+          "1": 0.38,
+          "2": 0.5,
+          "3": 0.62
+        }
+      },
+      "preferred_mix": {
+        "headline_words": 3,
+        "body_words": 5,
+        "headline_clue_directness": 3,
+        "body_clue_directness": 3
+      },
+      "rules": []
+    },
+    "creator_after": {
+      "chance_of_solving": {
+        "own_headline": {
+          "1": 0.49,
+          "2": 0.56,
+          "3": 0.63
+        },
+        "own_body": {
+          "1": 0.19,
+          "2": 0.24,
+          "3": 0.3
+        },
+        "other_headline": {
+          "1": 0.5,
+          "2": 0.58,
+          "3": 0.64
+        },
+        "other_body": {
+          "1": 0.16,
+          "2": 0.21,
+          "3": 0.26
+        }
+      },
+      "preferred_mix": {
+        "headline_words": 8,
+        "body_words": 0,
+        "headline_clue_directness": 3,
+        "body_clue_directness": 1
+      },
+      "rules": [
+        "Give a uniquely identifying detail that only the answer possesses.",
+        "Avoid generic descriptors that could apply to many items in the same category.",
+        "Do not rely on broad themes (e.g., “films starring…”) without a precise hook.",
+        "Exclude synonyms or related words that could be plausible alternate answers.",
+        "Make sure the clue’s wording matches the grammatical form of the answer.",
+        "Never include any part of the answer’s spelling in the clue."
+      ]
+    }
+  },
+  {
+    "round": 2,
+    "news_date": "2026-12-23",
+    "words_solved": {
+      "sports_fan": 5,
+      "entertainment_fan": 5,
+      "current_affairs_fan": 5
+    },
+    "gave_up": [],
+    "personas_on_target": 3,
+    "puzzle_plan": {
+      "slots": {
+        "sports/headline": 2,
+        "sports/body": 0,
+        "entertainment/headline": 3,
+        "entertainment/body": 0,
+        "current_affairs/headline": 3,
+        "current_affairs/body": 0
+      },
+      "directness": {
+        "headline": 3,
+        "body": 1
+      },
+      "expected_solves": {
+        "sports_fan": 5.1,
+        "entertainment_fan": 5.1,
+        "current_affairs_fan": 5.1
+      }
+    },
+    "unresolved_clue_notes": [],
+    "diagnosis": "The wrong guesses (RECALLS, REMINDS, SINGLE, NODDED, NODDER) show that the clues were too vague or pointed to synonyms rather than the unique answer.",
+    "changes": [
+      "new rule: Give a detail that only the answer uniquely possesses, avoiding generic or synonymous hints.",
+      "new rule: Match the clue’s grammatical form exactly to the answer’s part of speech.",
+      "new rule: Never use any letters or substrings of the answer within the clue.",
+      "new rule: Avoid clues that could be satisfied by a broader category or theme without a precise hook.",
+      "new rule: Exclude any related words that could plausibly serve as alternate answers.",
+      "dropped rule: Give a uniquely identifying detail that only the answer possesses.",
+      "dropped rule: Avoid generic descriptors that could apply to many items in the same category.",
+      "dropped rule: Do not rely on broad themes (e.g., “films starring…”) without a precise hook.",
+      "dropped rule: Exclude synonyms or related words that could be plausible alternate answers.",
+      "dropped rule: Make sure the clue’s wording matches the grammatical form of the answer.",
+      "dropped rule: Never include any part of the answer’s spelling in the clue."
+    ],
+    "creator_before": {
+      "chance_of_solving": {
+        "own_headline": {
+          "1": 0.49,
+          "2": 0.56,
+          "3": 0.63
+        },
+        "own_body": {
+          "1": 0.19,
+          "2": 0.24,
+          "3": 0.3
+        },
+        "other_headline": {
+          "1": 0.5,
+          "2": 0.58,
+          "3": 0.64
+        },
+        "other_body": {
+          "1": 0.16,
+          "2": 0.21,
+          "3": 0.26
+        }
+      },
+      "preferred_mix": {
+        "headline_words": 8,
+        "body_words": 0,
+        "headline_clue_directness": 3,
+        "body_clue_directness": 1
+      },
+      "rules": [
+        "Give a uniquely identifying detail that only the answer possesses.",
+        "Avoid generic descriptors that could apply to many items in the same category.",
+        "Do not rely on broad themes (e.g., “films starring…”) without a precise hook.",
+        "Exclude synonyms or related words that could be plausible alternate answers.",
+        "Make sure the clue’s wording matches the grammatical form of the answer.",
+        "Never include any part of the answer’s spelling in the clue."
+      ]
+    },
+    "creator_after": {
+      "chance_of_solving": {
+        "own_headline": {
+          "1": 0.41,
+          "2": 0.48,
+          "3": 0.55
+        },
+        "own_body": {
+          "1": 0.2,
+          "2": 0.25,
+          "3": 0.3
+        },
+        "other_headline": {
+          "1": 0.54,
+          "2": 0.61,
+          "3": 0.67
+        },
+        "other_body": {
+          "1": 0.17,
+          "2": 0.21,
+          "3": 0.26
+        }
+      },
+      "preferred_mix": {
+        "headline_words": 8,
+        "body_words": 0,
+        "headline_clue_directness": 3,
+        "body_clue_directness": 1
+      },
+      "rules": [
+        "Give a detail that only the answer uniquely possesses, avoiding generic or synonymous hints.",
+        "Match the clue’s grammatical form exactly to the answer’s part of speech.",
+        "Never use any letters or substrings of the answer within the clue.",
+        "Avoid clues that could be satisfied by a broader category or theme without a precise hook.",
+        "Exclude any related words that could plausibly serve as alternate answers."
+      ]
+    }
+  }
+]
