@@ -17,10 +17,10 @@ from .llm import Groq
 from .models import TOPICS, Puzzle, Source, Word
 from .news import Article
 
-REVIEWER = "qwen/qwen3.8-27b"  # a different model, so it does not share the writer's blind spots
 MAX_CLUE_WORDS = 16
-REWRITES = 2
-GRID_ATTEMPTS = 3
+REWRITES = 1
+GRID_ATTEMPTS = 2
+MIN_FAMILIAR = 3
 
 
 class CreatorError(Exception):
@@ -53,6 +53,7 @@ class Idea(BaseModel):
     model_config = ConfigDict(extra="forbid")
     article: int
     answer: str
+    familiar: int
     interest: int
 
 
@@ -64,16 +65,16 @@ class Ideas(BaseModel):
 FIND_WORDS = """You pick answers for a news crossword that ordinary people play for fun.
 From each article, pick 5 answers: 2 that appear in its headline and 3 that appear only in its text.
 
-Each answer must be:
-- one single word of 3 to 8 letters, copied exactly as the article spells it (a surname alone is fine)
-- central to the story: if it were removed, the story would change
-- known to most newspaper readers: famous people, places, teams, brands and titles, or a concrete
-  everyday noun that the story is really about (such as TYCOON, BATTERY, HACKERS, CHOIR)
+Each answer must be one single word of 3 to 8 letters, copied exactly as the article spells it, and
+central to the story: if it were removed, the story would change.
+Best are everyday nouns the story is really about (TYCOON, BATTERY, HACKERS, CHOIR, MAGICIAN) and
+names nearly everyone knows (CHELSEA, KYLIE, NETFLIX). In the text, look for nouns before names.
 
-Avoid first names, half of a longer name (SOUTH from South Africa), little-known people and fictional
-characters, vague or filler words (PEOPLE, LIFE, SERIES, WELCOME), numbers, abbreviations, and
-anything about death, abuse or violence.
-interest, be strict: 5 = famous or vivid and the heart of the story, 3 = fine, 1 = obscure or bland."""
+Never pick: first names, half of a longer name (SOUTH from South Africa), people or characters only
+fans would know, filler words (PEOPLE, LIFE, SERIES, WELCOME), numbers, abbreviations, or anything
+about death, abuse or violence.
+familiar: 1 to 5, how well an ordinary newspaper reader knows this word or name before reading.
+interest: 1 to 5, how vivid it is and how close to the heart of the story."""
 
 
 def find_words(news: list[Article], llm: Groq) -> list[NewsWord]:
@@ -87,12 +88,21 @@ def find_words(news: list[Article], llm: Groq) -> list[NewsWord]:
             if not is_valid_answer(answer) or not 1 <= idea.article <= len(articles):
                 continue
             article = articles[idea.article - 1]
+            if idea.familiar < MIN_FAMILIAR or _is_half_a_name(answer, article):
+                continue
             evidence = _evidence(answer, article)
             if not evidence or any(_same_stem(answer, other) for other in found):
                 continue
             kind = "headline" if any(_same_stem(answer, w) for w in headline_words) else "body"
             found[answer] = NewsWord(answer, article, kind, evidence, min(5, max(1, idea.interest)))
     return list(found.values())
+
+
+def _is_half_a_name(answer: str, article: Article) -> bool:
+    """True if the word is always followed by another name, like SOUTH in South Africa."""
+    words = re.findall(r"[A-Za-z]+|[^\sA-Za-z]+", _plain(f"{article.title} . {article.body} ."))
+    after = [b for a, b in zip(words, words[1:]) if a.upper() == answer and a[0].isupper()]
+    return bool(after) and all(b[0].isupper() for b in after)
 
 
 def _evidence(answer: str, article: Article) -> str:
@@ -144,25 +154,27 @@ class Review(BaseModel):
 
 
 WRITE_CLUES = """You write clues for a news crossword that ordinary people play for fun.
-Each clue is a lively phrase under 15 words, about the news event in the evidence, and true to it.
-It must fit the answer's grammar (plural for plural, person for person) and define the answer itself,
-not just describe the story around it. Every fact in it must be in the evidence; never embellish.
+Each clue defines its answer through today's news, in 5 to 12 words, built on ONE fact from the
+evidence. It should read like a person wrote it: lively, short, no lists, no piled-up statistics.
+It must match the answer's grammar (plural for plural, person for person) and be strictly true.
 Never use the answer, a form of it, or any other answer in the list. Do not mention letter counts,
 "the article" or "the headline".
 
 Match the directness asked for:
-1 = oblique: hint through a consequence, nickname or light wordplay; do not name who or what the story is about.
-2 = fair: describe the answer's part in the story with one identifying detail.
-3 = direct: state the key facts plainly, naming the other people or places involved.
+1 = oblique: a wry hint or light wordplay that names nobody.
+    MERGER: When two rival airlines decide one logo is enough
+2 = fair: what the answer is or did in the story, with one telling detail.
+    WICKET: It fell on the last ball to seal a one-run win
+3 = direct: a plain definition plus who or where the story is about.
+    BUDGET: Annual spending plan in which the city raised school funding
 {rules}"""
 
-REVIEW_CLUES = """You check news crossword clues before they are printed. List only real problems:
-- the clue says something the evidence does not support
-- the clue does not lead to its answer, or does not fit its grammar
-- a different common word of the same length fits clearly better
-- the clue is dull filler or hard to understand
-Do not report a clue for being hard or easy. Say what is wrong in under 20 words.
-Return an empty list if all clues are fine."""
+REVIEW_CLUES = """You are the last check before a news crossword is printed. Report a clue only if:
+- it states something the evidence contradicts, or
+- a solver who knew the story would still not be led to the answer, or
+- its grammar does not match the answer.
+Leaving out detail, simplifying, wit and difficulty are all fine: do not report them.
+Say what is wrong in under 20 words. Most clues are fine, so return an empty list if they are."""
 
 
 def write_clues(
@@ -183,15 +195,15 @@ def write_clues(
     problems: dict[str, str] = {}
 
     for round_ in range(REWRITES + 1):
-        for c in llm.ask(MODEL, system, request, Clues, max_tokens=3000, effort="medium").clues:
+        for c in llm.ask(MODEL, system, request, Clues, max_tokens=2500).clues:
             answer = c.answer.strip().upper()
             if answer in by_answer and (round_ == 0 or answer in problems):
-                clues[answer] = " ".join(c.clue.split()).rstrip(".")
+                clues[answer] = " ".join(c.clue.replace("\u2011", "-").split()).rstrip(".")
         broken = {a: p for a in by_answer if (p := _clue_problem(a, clues.get(a, ""), list(by_answer)))}
         checked = "\n".join(
             f"{facts[a]}\n  clue: {clues[a]}" for a in by_answer if a not in broken
         )
-        review = llm.ask(REVIEWER, REVIEW_CLUES, checked, Review, max_tokens=2000).problems if checked else []
+        review = llm.ask(MODEL, REVIEW_CLUES, checked, Review, max_tokens=2000).problems if checked else []
         problems = {p.answer.strip().upper(): p.problem for p in review}
         problems = {a: p for a, p in problems.items() if a in by_answer} | broken
         if not problems:

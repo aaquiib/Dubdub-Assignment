@@ -4,7 +4,7 @@ from datetime import date
 import pytest
 
 from crossword_engine import engine
-from crossword_engine.creator import Clue, Clues, Idea, Ideas, Problem, Review, _clue_problem, create_puzzle, find_words
+from crossword_engine.creator import Clue, Clues, Idea, Ideas, Problem, Review, _clue_problem, _is_half_a_name, create_puzzle, find_words
 from crossword_engine.learner import CreatorState, Lesson
 from crossword_engine.models import official_errors
 from crossword_engine.news import Article
@@ -40,8 +40,8 @@ class FakeLLM:
                 if line.startswith("ARTICLE"):
                     number = int(line.split()[1])
                 elif line.startswith("Then"):
-                    out += [Idea(article=number, answer=s.split()[2], interest=3) for s in line.split(". ")]
-            return Ideas(ideas=[*out, Idea(article=1, answer="INVENTED", interest=5), Idea(article=99, answer="MEDAL", interest=5)])
+                    out += [Idea(article=number, answer=s.split()[2], familiar=4, interest=3) for s in line.split(". ")]
+            return Ideas(ideas=[*out, Idea(article=1, answer="INVENTED", familiar=5, interest=5), Idea(article=99, answer="MEDAL", familiar=5, interest=5)])
         if schema is Clues:
             answers = [line.split(" (")[0] for line in user.splitlines() if " (directness" in line]
             return Clues(clues=[Clue(answer=a, clue=f"Quirky hint number {i}") for i, a in enumerate(answers)])
@@ -61,6 +61,14 @@ def test_only_words_really_in_the_article_are_used():
     assert words["WICKET"].kind == "headline" and words["ARSENAL"].kind == "body" or words["MEDAL"].kind == "headline"
     for w in words.values():
         assert w.answer in w.evidence.upper()
+
+
+def test_half_names_are_recognised():
+    a = article("sports", 0, ["X"]).model_copy(
+        update={"title": "South Africa beat England", "body": "Joe Root led England. Real Madrid, in South Africa, watched."}
+    )
+    half = [w for w in ("SOUTH", "AFRICA", "ENGLAND", "ROOT", "JOE", "MADRID") if _is_half_a_name(w, a)]
+    assert half == ["SOUTH", "JOE"]
 
 
 def test_puzzle_is_valid_and_sourced():

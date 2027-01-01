@@ -111,6 +111,8 @@ class Groq:
                     continue
             self._record(model, 0)
             problem = f"{r.status_code} {_error_text(r)}"
+            if "too large" in problem:  # waiting cannot help
+                break
             if r.status_code == 429:
                 wait = float(r.headers.get("retry-after", 30))
                 if wait > 5 * MINUTE:
