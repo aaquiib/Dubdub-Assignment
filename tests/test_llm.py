@@ -56,7 +56,9 @@ def test_stops_before_the_daily_limit(tmp_path, monkeypatch):
     with pytest.raises(DailyLimitReached):
         for sample in range(200):
             ask(client, sample)
-    assert len(calls) == llm_module.MAX_REQUESTS_PER_DAY
+    per_hour = llm_module.MAX_REQUESTS_PER_DAY / 24
+    hours = (calls[-1] - calls[0]) / 3600
+    assert llm_module.MAX_REQUESTS_PER_DAY - 1 <= len(calls) <= llm_module.MAX_REQUESTS_PER_DAY + per_hour * hours + 1
 
 
 def test_obeys_retry_after(tmp_path, monkeypatch):

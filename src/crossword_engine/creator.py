@@ -128,7 +128,7 @@ def lay_out(words: list[NewsWord], plans: list[Plan], seed: int = 0) -> tuple[La
         Candidate(w.answer, w.interest / 5, f"{w.article.topic}/{w.kind}", w.article.id) for w in words
     ]
     for plan in plans:
-        layout = build_layout(candidates, plan.slots, seed=seed, tries=40)
+        layout = build_layout(candidates, plan.slots, seed=seed, tries=20)
         if layout:
             return layout, plan
     raise CreatorError(f"no grid found for any of {len(plans)} plans with {len(words)} words")
@@ -161,7 +161,8 @@ class Review(BaseModel):
 
 WRITE_CLUES = """You write clues for a news crossword that ordinary people play for fun.
 Each clue defines its answer through today's news, in 5 to 12 words, built on ONE fact from the
-evidence. It should read like a person wrote it: lively, short, no lists, no piled-up statistics.
+evidence. Someone who remembers the headline or story should be able to say "oh, that one!"
+It should read like a person wrote it: lively, short, no lists, no piled-up statistics.
 It must match the answer's grammar (plural for plural, person for person) and be strictly true.
 Never use the answer, a form of it, or any other answer in the list. Do not mention letter counts,
 "the article" or "the headline".
@@ -201,7 +202,7 @@ def write_clues(
     todo = list(by_answer)  # only clues that still have a problem are rewritten and rechecked
 
     for _ in range(REWRITES + 1):
-        for c in llm.ask(MODEL, system, request, Clues, max_tokens=2500).clues:
+        for c in llm.ask(MODEL, system, request, Clues, max_tokens=3000, effort="medium").clues:
             answer = c.answer.strip().upper()
             if answer in todo:
                 clues[answer] = " ".join(c.clue.replace("\u2011", "-").split()).rstrip(".")

@@ -1,11 +1,12 @@
 import json
+from collections import Counter
 from datetime import date
 
 import pytest
 
 from crossword_engine import engine
-from crossword_engine.creator import Clue, Clues, Idea, Ideas, Problem, Review, _clue_problem, _is_abbreviation, _is_half_a_name, create_puzzle, find_words
-from crossword_engine.learner import CreatorState, Lesson
+from crossword_engine.creator import Clue, Clues, Idea, Ideas, Problem, Review, _clue_problem, _is_abbreviation, _is_half_a_name, create_puzzle, find_words, lay_out
+from crossword_engine.learner import Beliefs, CreatorState, Lesson, make_plans
 from crossword_engine.models import official_errors
 from crossword_engine.news import Article
 
@@ -98,6 +99,15 @@ def test_words_without_a_legal_clue_are_replaced():
     draft = create_puzzle("t", NEWS, CreatorState(), StubbornLLM(impossible))
     assert not impossible & {w.answer for w in draft.puzzle.words}
     assert len(draft.puzzle.words) == 8
+
+
+def test_a_grid_is_found_when_headline_words_are_scarce():
+    # The creator wants only headline words, but this day has few that cross.
+    words = find_words(NEWS, FakeLLM())
+    beliefs = Beliefs({"own_headline": 0.5, "other_headline": 0.5, "own_body": -2.0, "other_body": -3.0})
+    plans = make_plans(beliefs, Counter(f"{w.article.topic}/{w.kind}" for w in words))
+    layout, _ = lay_out(words, plans)
+    assert len(layout.words) == 8
 
 
 def test_puzzle_is_valid_and_sourced():

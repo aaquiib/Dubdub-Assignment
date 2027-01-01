@@ -101,7 +101,7 @@ class Plan:
         return sum(n for slot, n in self.slots.items() if slot.endswith(kind))
 
 
-def make_plans(beliefs: Beliefs, inventory: dict[str, int], limit: int = 12) -> list[Plan]:
+def make_plans(beliefs: Beliefs, inventory: dict[str, int], limit: int = 60) -> list[Plan]:
     """Best word mixes for today's news, best first.
 
     `inventory` is how many answers are available per slot. Every topic gets 2 to 4 words
@@ -180,6 +180,8 @@ Return:
 - rules: the full updated list, at most {max_rules}. Keep rules that still hold, reword or drop
   ones the evidence contradicts, add new ones only when wrong guesses support them. Each rule is
   one general instruction under 25 words that applies to any day's news, with no names from today.
+The writer may never put the answer, part of it or its letters in a clue, so never ask for that.
+Rules must not repeat or contradict each other; three good rules are better than six vague ones.
 Blank guesses mean the reader had no idea. A word nobody tried was left when the reader gave up."""
 
 

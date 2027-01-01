@@ -144,9 +144,21 @@ class Groq:
         mine = [e[2] for e in self._ledger() if e[1] == model]
         return len(mine), sum(mine)
 
+    def _request_level(self, model: str) -> float:
+        """Requests still counted against the daily limit.
+
+        Groq hands the daily requests back steadily (100 a day is one every 14.4 minutes),
+        as its x-ratelimit-reset-requests header shows, not all at once after 24 hours.
+        """
+        level, last = 0.0, 0.0
+        for when in [e[0] for e in self._ledger() if e[1] == model] + [time.time()]:
+            level = max(0.0, level - (when - last) * MAX_REQUESTS_PER_DAY / DAY) + 1
+            last = when
+        return level - 1
+
     def _wait_for_room(self, model: str, estimate: int) -> None:
         requests, tokens = self.usage(model)
-        if requests >= MAX_REQUESTS_PER_DAY or tokens + estimate > MAX_TOKENS_PER_DAY:
+        if self._request_level(model) > MAX_REQUESTS_PER_DAY - 1 or tokens + estimate > MAX_TOKENS_PER_DAY:
             raise DailyLimitReached(
                 f"{model}: {requests} requests and {tokens} tokens used in 24 hours. "
                 "Run the same command again later; finished work is saved."
