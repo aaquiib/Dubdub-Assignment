@@ -4,7 +4,7 @@ from datetime import date
 import pytest
 
 from crossword_engine import engine
-from crossword_engine.creator import Clue, Clues, Idea, Ideas, Problem, Review, _clue_problem, _is_half_a_name, create_puzzle, find_words
+from crossword_engine.creator import Clue, Clues, Idea, Ideas, Problem, Review, _clue_problem, _is_abbreviation, _is_half_a_name, create_puzzle, find_words
 from crossword_engine.learner import CreatorState, Lesson
 from crossword_engine.models import official_errors
 from crossword_engine.news import Article
@@ -69,6 +69,35 @@ def test_half_names_are_recognised():
     )
     half = [w for w in ("SOUTH", "AFRICA", "ENGLAND", "ROOT", "JOE", "MADRID") if _is_half_a_name(w, a)]
     assert half == ["SOUTH", "JOE"]
+
+
+def test_abbreviations_are_recognised():
+    a = article("sports", 0, ["X"]).model_copy(update={"title": "MPs on the BBC", "body": "Nvidia and League MPs met."})
+    assert [w for w in ("MPS", "BBC", "NVIDIA", "LEAGUE") if _is_abbreviation(w, a)] == ["MPS", "BBC"]
+
+
+class StubbornLLM(FakeLLM):
+    """Can never write a legal clue for some words."""
+
+    def __init__(self, impossible):
+        super().__init__()
+        self.impossible = impossible
+
+    def ask(self, model, system, user, schema, **kwargs):
+        answer = super().ask(model, system, user, schema, **kwargs)
+        if schema is Clues:
+            for c in answer.clues:
+                if c.answer in self.impossible:
+                    c.clue = f"It is {c.answer}"
+        return answer
+
+
+def test_words_without_a_legal_clue_are_replaced():
+    first = {w.answer for w in create_puzzle("t", NEWS, CreatorState(), FakeLLM()).puzzle.words}
+    impossible = set(sorted(first)[:2])
+    draft = create_puzzle("t", NEWS, CreatorState(), StubbornLLM(impossible))
+    assert not impossible & {w.answer for w in draft.puzzle.words}
+    assert len(draft.puzzle.words) == 8
 
 
 def test_puzzle_is_valid_and_sourced():

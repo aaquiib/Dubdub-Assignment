@@ -18,8 +18,8 @@ from .models import TOPICS, Puzzle, Source, Word
 from .news import Article
 
 MAX_CLUE_WORDS = 16
-REWRITES = 1
-GRID_ATTEMPTS = 2
+REWRITES = 2
+GRID_ATTEMPTS = 4
 MIN_FAMILIAR = 3
 
 
@@ -88,7 +88,7 @@ def find_words(news: list[Article], llm: Groq) -> list[NewsWord]:
             if not is_valid_answer(answer) or not 1 <= idea.article <= len(articles):
                 continue
             article = articles[idea.article - 1]
-            if idea.familiar < MIN_FAMILIAR or _is_half_a_name(answer, article):
+            if idea.familiar < MIN_FAMILIAR or _is_half_a_name(answer, article) or _is_abbreviation(answer, article):
                 continue
             evidence = _evidence(answer, article)
             if not evidence or any(_same_stem(answer, other) for other in found):
@@ -103,6 +103,12 @@ def _is_half_a_name(answer: str, article: Article) -> bool:
     words = re.findall(r"[A-Za-z]+|[^\sA-Za-z]+", _plain(f"{article.title} . {article.body} ."))
     after = [b for a, b in zip(words, words[1:]) if a.upper() == answer and a[0].isupper()]
     return bool(after) and all(b[0].isupper() for b in after)
+
+
+def _is_abbreviation(answer: str, article: Article) -> bool:
+    """True for spellings such as MPs, BBC or iOS."""
+    spellings = [w for w in re.findall(r"[A-Za-z]+", _plain(f"{article.title} {article.body}")) if w.upper() == answer]
+    return bool(spellings) and all(any(c.isupper() for c in w[1:]) for w in spellings)
 
 
 def _evidence(answer: str, article: Article) -> str:
@@ -192,26 +198,25 @@ def write_clues(
     }
     request = "Write one clue for each answer.\n\n" + "\n".join(facts.values())
     clues: dict[str, str] = {}
-    problems: dict[str, str] = {}
+    todo = list(by_answer)  # only clues that still have a problem are rewritten and rechecked
 
-    for round_ in range(REWRITES + 1):
+    for _ in range(REWRITES + 1):
         for c in llm.ask(MODEL, system, request, Clues, max_tokens=2500).clues:
             answer = c.answer.strip().upper()
-            if answer in by_answer and (round_ == 0 or answer in problems):
+            if answer in todo:
                 clues[answer] = " ".join(c.clue.replace("\u2011", "-").split()).rstrip(".")
-        broken = {a: p for a in by_answer if (p := _clue_problem(a, clues.get(a, ""), list(by_answer)))}
-        checked = "\n".join(
-            f"{facts[a]}\n  clue: {clues[a]}" for a in by_answer if a not in broken
-        )
+        broken = {a: p for a in todo if (p := _clue_problem(a, clues.get(a, ""), list(by_answer)))}
+        checked = "\n".join(f"{facts[a]}\n  clue: {clues[a]}" for a in todo if a not in broken)
         review = llm.ask(MODEL, REVIEW_CLUES, checked, Review, max_tokens=2000).problems if checked else []
-        problems = {p.answer.strip().upper(): p.problem for p in review}
-        problems = {a: p for a, p in problems.items() if a in by_answer} | broken
-        if not problems:
+        found = {p.answer.strip().upper(): p.problem for p in review}
+        problems = {a: p for a, p in found.items() if a in todo} | broken
+        todo = [a for a in todo if a in problems]
+        if not todo:
             break
         request = (
-            "Rewrite only these clues and fix the problem given. The other answers in the grid, which "
-            f"no clue may use, are: {', '.join(a for a in by_answer if a not in problems) or 'none'}.\n\n"
-            + "\n".join(f"{facts[a]}\n  old clue: {clues.get(a, '')}\n  problem: {p}" for a, p in problems.items())
+            "Rewrite only these clues, in 5 to 12 words, and fix the problem given. The other answers in the "
+            f"grid, which no clue may use, are: {', '.join(a for a in by_answer if a not in todo) or 'none'}.\n\n"
+            + "\n".join(f"{facts[a]}\n  old clue: {clues.get(a, '')}\n  problem: {problems[a]}" for a in todo)
         )
     return clues, problems
 
@@ -246,12 +251,15 @@ def create_puzzle(puzzle_id: str, news: list[Article], state: CreatorState, llm:
         layout, plan = lay_out(words, plans)
         picked = [chosen[p.answer] for p in layout.words]
         clues, problems = write_clues(picked, plan, state.rules, llm)
-        if not problems:
+        answers = [w.answer for w in picked]
+        unusable = {a: p for a in answers if (p := _clue_problem(a, clues.get(a, ""), answers))}
+        # Clues that break a hard rule are never used. A doubt from the reviewer alone is
+        # worth one more grid, then it is accepted and noted in the log.
+        if not problems or (not unusable and attempt > 1):
             break
-        if attempt < GRID_ATTEMPTS:  # these words resist a good clue: build a grid without them
-            words = [w for w in words if w.answer not in problems]
-    if unusable := {a: p for a in clues if (p := _clue_problem(a, clues[a], list(clues)))}:
-        raise CreatorError(f"clues still break the rules after rewriting: {unusable}")
+        words = [w for w in words if w.answer not in problems]
+    else:
+        raise CreatorError(f"no grid had a usable clue for every word; last problems: {unusable}")
     notes = [f"{a}: {p}" for a, p in problems.items()]
     puzzle = Puzzle(
         puzzle_id=puzzle_id,

@@ -170,6 +170,9 @@ def _log_entry(number: int, draft: Draft, old: CreatorState, new: CreatorState, 
         f"{key.replace('_', ' ')}: {before['preferred_mix'][key]} -> {value}"
         for key, value in after["preferred_mix"].items()
         if value != before["preferred_mix"][key]
+        # How direct the clues are means nothing for a kind of word that is not used.
+        and not (key == "body_clue_directness" and after["preferred_mix"]["body_words"] == 0)
+        and not (key == "headline_clue_directness" and after["preferred_mix"]["headline_words"] == 0)
     ]
     changes += [f"new rule: {r}" for r in new.rules if r not in old.rules]
     changes += [f"dropped rule: {r}" for r in old.rules if r not in new.rules]
