@@ -14,3 +14,6 @@ data/cache/
 
 # assignment brief (not ours to republish)
 PS/*.pdf
+
+# private working notes
+plan.md
