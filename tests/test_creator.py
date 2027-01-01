@@ -8,7 +8,6 @@ from crossword_engine.creator import Clue, Clues, Idea, Ideas, Problem, Review, 
 from crossword_engine.learner import CreatorState, Lesson
 from crossword_engine.models import official_errors
 from crossword_engine.news import Article
-from crossword_engine.player import Guess, Guesses
 
 from test_grid import POOL
 
@@ -50,9 +49,10 @@ class FakeLLM:
             self.reviews += 1
             first = user.split(" (")[0]
             return Review(problems=[Problem(answer=first, problem="dull")] if self.reviews == 1 else [])
-        if schema is Guesses:
-            return Guesses(guesses=[Guess(word=line.split(":")[0], guess="", confidence=0) for line in user.splitlines()[1:]])
-        return Lesson(diagnosis="Nobody had a clue.", rules=["Name the place involved."])
+        if schema is Lesson:
+            return Lesson(diagnosis="Nobody had a clue.", rules=["Name the place involved."])
+        blank = {"guess": "", "confidence": 0}
+        return schema.model_validate({line.split(":")[0]: blank for line in user.splitlines()[1:]})
 
 
 def test_only_words_really_in_the_article_are_used():

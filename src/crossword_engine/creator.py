@@ -17,6 +17,7 @@ from .llm import Groq
 from .models import TOPICS, Puzzle, Source, Word
 from .news import Article
 
+REVIEWER = "qwen/qwen3.8-27b"  # a different model, so it does not share the writer's blind spots
 MAX_CLUE_WORDS = 16
 REWRITES = 2
 GRID_ATTEMPTS = 3
@@ -61,16 +62,18 @@ class Ideas(BaseModel):
 
 
 FIND_WORDS = """You pick answers for a news crossword that ordinary people play for fun.
-From each article, pick 6 answers: 2 that appear in its headline and 4 that appear only in its text.
+From each article, pick 5 answers: 2 that appear in its headline and 3 that appear only in its text.
 
 Each answer must be:
 - one single word of 3 to 8 letters, copied exactly as the article spells it (a surname alone is fine)
-- central to the story, so a clue about the news event leads to it
-- satisfying to solve: people, places, teams, titles, organisations, or concrete nouns
+- central to the story: if it were removed, the story would change
+- known to most newspaper readers: famous people, places, teams, brands and titles, or a concrete
+  everyday noun that the story is really about (such as TYCOON, BATTERY, HACKERS, CHOIR)
 
-Avoid vague words (such as PEOPLE, YEAR, THING), numbers, abbreviations, minor staff names, and
+Avoid first names, half of a longer name (SOUTH from South Africa), little-known people and fictional
+characters, vague or filler words (PEOPLE, LIFE, SERIES, WELCOME), numbers, abbreviations, and
 anything about death, abuse or violence.
-interest: 1 to 5, how pleased a player would be to get this answer."""
+interest, be strict: 5 = famous or vivid and the heart of the story, 3 = fine, 1 = obscure or bland."""
 
 
 def find_words(news: list[Article], llm: Groq) -> list[NewsWord]:
@@ -142,7 +145,8 @@ class Review(BaseModel):
 
 WRITE_CLUES = """You write clues for a news crossword that ordinary people play for fun.
 Each clue is a lively phrase under 15 words, about the news event in the evidence, and true to it.
-It must fit the answer's grammar (plural for plural, person for person).
+It must fit the answer's grammar (plural for plural, person for person) and define the answer itself,
+not just describe the story around it. Every fact in it must be in the evidence; never embellish.
 Never use the answer, a form of it, or any other answer in the list. Do not mention letter counts,
 "the article" or "the headline".
 
@@ -163,7 +167,8 @@ Return an empty list if all clues are fine."""
 
 def write_clues(
     words: list[NewsWord], plan: Plan, rules: list[str], llm: Groq
-) -> tuple[dict[str, str], list[str]]:
+) -> tuple[dict[str, str], dict[str, str]]:
+    """Returns a clue per answer, and the problems that rewriting did not solve."""
     system = WRITE_CLUES.format(
         rules="\nRules learned from earlier puzzles:\n" + "\n".join(f"- {r}" for r in rules) if rules else ""
     )
@@ -178,15 +183,15 @@ def write_clues(
     problems: dict[str, str] = {}
 
     for round_ in range(REWRITES + 1):
-        for c in llm.ask(MODEL, system, request, Clues, max_tokens=2500).clues:
+        for c in llm.ask(MODEL, system, request, Clues, max_tokens=3000, effort="medium").clues:
             answer = c.answer.strip().upper()
             if answer in by_answer and (round_ == 0 or answer in problems):
-                clues[answer] = " ".join(c.clue.split())
+                clues[answer] = " ".join(c.clue.split()).rstrip(".")
         broken = {a: p for a in by_answer if (p := _clue_problem(a, clues.get(a, ""), list(by_answer)))}
         checked = "\n".join(
             f"{facts[a]}\n  clue: {clues[a]}" for a in by_answer if a not in broken
         )
-        review = llm.ask(MODEL, REVIEW_CLUES, checked, Review, max_tokens=2000).problems if checked else []
+        review = llm.ask(REVIEWER, REVIEW_CLUES, checked, Review, max_tokens=2000).problems if checked else []
         problems = {p.answer.strip().upper(): p.problem for p in review}
         problems = {a: p for a, p in problems.items() if a in by_answer} | broken
         if not problems:
@@ -196,9 +201,7 @@ def write_clues(
             f"no clue may use, are: {', '.join(a for a in by_answer if a not in problems) or 'none'}.\n\n"
             + "\n".join(f"{facts[a]}\n  old clue: {clues.get(a, '')}\n  problem: {p}" for a, p in problems.items())
         )
-    if broken:
-        raise CreatorError(f"clues still break the rules after rewriting: {broken}")
-    return clues, [f"{a}: {p}" for a, p in problems.items()]
+    return clues, problems
 
 
 def _clue_problem(answer: str, clue: str, answers: list[str]) -> str:
@@ -227,15 +230,17 @@ def create_puzzle(puzzle_id: str, news: list[Article], state: CreatorState, llm:
         raise CreatorError(f"not enough usable words in the news: {dict(inventory)}")
 
     chosen = {w.answer: w for w in words}
-    for seed in range(GRID_ATTEMPTS):
-        layout, plan = lay_out(words, plans, seed)
+    for attempt in range(1, GRID_ATTEMPTS + 1):
+        layout, plan = lay_out(words, plans)
         picked = [chosen[p.answer] for p in layout.words]
-        try:
-            clues, notes = write_clues(picked, plan, state.rules, llm)
+        clues, problems = write_clues(picked, plan, state.rules, llm)
+        if not problems:
             break
-        except CreatorError:  # some words resist a clean clue: try another grid
-            if seed == GRID_ATTEMPTS - 1:
-                raise
+        if attempt < GRID_ATTEMPTS:  # these words resist a good clue: build a grid without them
+            words = [w for w in words if w.answer not in problems]
+    if unusable := {a: p for a in clues if (p := _clue_problem(a, clues[a], list(clues)))}:
+        raise CreatorError(f"clues still break the rules after rewriting: {unusable}")
+    notes = [f"{a}: {p}" for a, p in problems.items()]
     puzzle = Puzzle(
         puzzle_id=puzzle_id,
         news_date=news[0].published_date,

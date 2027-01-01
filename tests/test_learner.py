@@ -55,3 +55,8 @@ def test_realistic_beliefs_give_mostly_shared_words():
     plan = make_plans(beliefs, PLENTY)[0]
     assert 4 <= plan.count("headline") <= 6
     assert all(5 <= e <= 6 for e in plan.expected.values())
+
+
+def test_failing_direct_clues_does_not_make_oblique_clues_look_easier():
+    beliefs = fit(played("headline", False, directness=3) + played("body", False, directness=3))
+    assert beliefs.chance("other_body", 1) <= beliefs.chance("other_body", 3)

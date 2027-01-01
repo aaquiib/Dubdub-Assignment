@@ -8,7 +8,7 @@ It keeps nothing between puzzles.
 from collections.abc import Callable
 from dataclasses import dataclass
 
-from pydantic import BaseModel, ConfigDict
+from pydantic import BaseModel, ConfigDict, create_model
 
 from .llm import Groq
 from .models import Attempt, Play, Puzzle
@@ -45,14 +45,13 @@ class OpenClue:
 
 class Guess(BaseModel):
     model_config = ConfigDict(extra="forbid")
-    word: str
     guess: str
     confidence: int
 
 
-class Guesses(BaseModel):
-    model_config = ConfigDict(extra="forbid")
-    guesses: list[Guess]
+def guess_sheet(ids: list[str]) -> type[BaseModel]:
+    """An answer format with exactly one guess per open clue, keyed by clue number."""
+    return create_model("Guesses", __config__=ConfigDict(extra="forbid"), **{i: (Guess, ...) for i in ids})
 
 
 SYSTEM = """You are {description}, doing a small crossword about one day's news.
@@ -82,26 +81,23 @@ def play(
     )
     letters: dict[tuple[int, int], str] = {}
     still_open = {c.id: c for c in clues}
+    misfits: dict[str, str] = {}  # last idea for each clue that did not fit the squares
     attempts: list[Attempt] = []
     solved = misses = 0
 
     for look in range(1, LOOKS + 1):
         last_look = look == LOOKS
         answer = llm.ask(
-            MODEL, system, _open_clues(still_open.values(), letters), Guesses,
-            max_tokens=2000, sample=sample,
+            MODEL, system, _open_clues(still_open.values(), letters, misfits),
+            guess_sheet(list(still_open)), max_tokens=2000, sample=sample,
         )
-        best = {g.word: g for g in sorted(answer.guesses, key=lambda g: g.confidence)}
-        ordered = sorted(
-            still_open.values(),
-            key=lambda c: best[c.id].confidence if c.id in best else -1,
-            reverse=True,
-        )
-        for clue in ordered:
-            guess = best.get(clue.id)
-            text = guess.guess.strip().upper() if guess else ""
+        guesses: dict[str, Guess] = {c: getattr(answer, c) for c in still_open}
+        for clue in sorted(still_open.values(), key=lambda c: guesses[c.id].confidence, reverse=True):
+            guess = guesses[clue.id]
+            text = guess.guess.strip().upper()
             # A word that does not fit the squares is never written in.
-            if not _fits(text, clue, letters):
+            if text and not _fits(text, clue, letters):
+                misfits[clue.id] = text
                 text = ""
             if not last_look and (not text or guess.confidence < SURE):
                 continue  # come back to it once there are more letters
@@ -140,11 +136,12 @@ def _reading(persona: Persona, news: list[Article]) -> str:
     )
 
 
-def _open_clues(clues, letters: dict) -> str:
+def _open_clues(clues, letters: dict, misfits: dict[str, str]) -> str:
     lines = []
     for c in clues:
         pattern = " ".join(letters.get(cell, "_") for cell in c.cells)
-        lines.append(f"{c.id}: {c.clue} ({len(c.cells)} letters: {pattern})")
+        note = f" - not {misfits[c.id]}, it does not fit" if c.id in misfits else ""
+        lines.append(f"{c.id}: {c.clue} ({len(c.cells)} letters: {pattern}){note}")
     return "Open clues:\n" + "\n".join(lines)
 
 

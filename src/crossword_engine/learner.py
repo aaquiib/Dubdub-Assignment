@@ -86,7 +86,7 @@ def fit(observations: list[Observation]) -> Beliefs:
         rate = 1 / (4 + len(observations) / 4)
         for how, step in base_step.items():
             b.base[how] += rate * step
-        b.slope += rate * slope_step
+        b.slope = max(0.0, b.slope + rate * slope_step)  # a plainer clue is never harder
     return b
 
 

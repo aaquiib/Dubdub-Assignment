@@ -23,7 +23,7 @@ SECTIONS = {
 }
 PER_TOPIC = 4  # kept small so a persona's reading fits Groq's per-minute token limit
 MIN_WORDS = 150  # shorter pieces are captions and notices
-MAX_WORDS = 350
+MAX_WORDS = 250  # the opening of a story is also where its main facts are
 # Headlines that do not belong in a puzzle: questions to readers, and deaths.
 SKIP = re.compile(
     r"^(do|did|are|have|were) you\b|\b(tell|share with) us\b"

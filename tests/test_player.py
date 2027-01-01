@@ -2,7 +2,7 @@ from datetime import date
 
 from crossword_engine.models import Puzzle
 from crossword_engine.news import Article
-from crossword_engine.player import PERSONAS, Guess, Guesses, play_all
+from crossword_engine.player import PERSONAS, guess_sheet, play_all
 
 from pathlib import Path
 
@@ -24,7 +24,9 @@ class FakeLLM:
     def ask(self, model, system, user, schema, **_):
         self.seen.append((system, user))
         ids = [line.split(":")[0] for line in user.splitlines()[1:]]
-        return Guesses(guesses=[Guess(word=i, guess=self.known.get(i, self.other), confidence=90 if i in self.known else 0) for i in ids])
+        return schema.model_validate(
+            {i: {"guess": self.known.get(i, self.other), "confidence": 90 if i in self.known else 0} for i in ids}
+        )
 
 
 ANSWERS = {w.id: w.answer for w in SAMPLE.words}
@@ -62,3 +64,15 @@ def test_solved_words_give_crossing_letters():
     fake = FakeLLM({"1D": "TRAILER"})
     play_all(SAMPLE, NEWS, fake)
     assert "A _ _ _ _" in next(line for line in fake.seen[1][1].splitlines() if line.startswith("3A"))
+
+
+def test_player_is_reminded_of_words_that_did_not_fit():
+    fake = FakeLLM({}, other="NO")
+    play_all(SAMPLE, NEWS, fake)
+    assert "does not fit" not in fake.seen[0][1]
+    assert "not NO, it does not fit" in fake.seen[1][1]
+
+
+def test_every_open_clue_must_get_a_guess():
+    schema = guess_sheet(["1D", "3A"]).model_json_schema()
+    assert schema["required"] == ["1D", "3A"] and schema["additionalProperties"] is False
