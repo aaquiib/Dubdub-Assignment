@@ -25,7 +25,7 @@ class FakeLLM:
         self.seen.append((system, user))
         ids = [line.split(":")[0] for line in user.splitlines()[1:]]
         return schema.model_validate(
-            {i: {"guess": self.known.get(i, self.other), "confidence": 90 if i in self.known else 0} for i in ids}
+            {i: {"story": "none of these", "guess": self.known.get(i, self.other), "confidence": 90 if i in self.known else 0} for i in ids}
         )
 
 
@@ -74,5 +74,5 @@ def test_player_is_reminded_of_words_that_did_not_fit():
 
 
 def test_every_open_clue_must_get_a_guess():
-    schema = guess_sheet(["1D", "3A"]).model_json_schema()
+    schema = guess_sheet(["1D", "3A"], ["Big win"]).model_json_schema()
     assert schema["required"] == ["1D", "3A"] and schema["additionalProperties"] is False

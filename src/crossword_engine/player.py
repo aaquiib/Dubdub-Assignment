@@ -7,6 +7,7 @@ It keeps nothing between puzzles.
 
 from collections.abc import Callable
 from dataclasses import dataclass
+from typing import Literal
 
 from pydantic import BaseModel, ConfigDict, create_model
 
@@ -43,15 +44,19 @@ class OpenClue:
     cells: tuple[tuple[int, int], ...]
 
 
-class Guess(BaseModel):
-    model_config = ConfigDict(extra="forbid")
-    guess: str
-    confidence: int
+NO_STORY = "none of these"
 
 
-def guess_sheet(ids: list[str]) -> type[BaseModel]:
-    """An answer format with exactly one guess per open clue, keyed by clue number."""
-    return create_model("Guesses", __config__=ConfigDict(extra="forbid"), **{i: (Guess, ...) for i in ids})
+def guess_sheet(ids: list[str], headlines: list[str]) -> type[BaseModel]:
+    """An answer format with exactly one guess per open clue, keyed by clue number.
+
+    Each guess starts by naming a headline the player saw. Left free, the model often just
+    repeated the clue and then forgot what it had read.
+    """
+    strict = ConfigDict(extra="forbid")
+    story = Literal[tuple([*dict.fromkeys(headlines), NO_STORY])]
+    guess = create_model("Guess", __config__=strict, story=(story, ...), guess=(str, ...), confidence=(int, ...))
+    return create_model("Guesses", __config__=strict, **{i: (guess, ...) for i in ids})
 
 
 SYSTEM = """You are {description}, doing a small crossword about one day's news.
@@ -59,7 +64,7 @@ You are an ordinary reader, not an expert. This is everything you read that day.
 
 {reading}
 
-For each open clue, first work out which story it is about. Then look for the answer among the
+For each open clue, first pick the headline it is about, or "none of these". Then look for the answer among the
 words you read on that story. If you only saw its headline, use the headline, everyday
 knowledge and the crossing letters. Spell the word out to count its letters.
 Guess one single word in capital letters, with exactly the right length and matching the letters
@@ -80,6 +85,7 @@ def play(
         description=persona.description,
         reading=_reading(persona, news) if reads_news else "(You did not read any news that day.)",
     )
+    headlines = [a.title for a in news] if reads_news else []
     letters: dict[tuple[int, int], str] = {}
     still_open = {c.id: c for c in clues}
     misfits: dict[str, str] = {}  # last idea for each clue that did not fit the squares
@@ -90,9 +96,9 @@ def play(
         last_look = look == LOOKS
         answer = llm.ask(
             MODEL, system, _open_clues(still_open.values(), letters, misfits),
-            guess_sheet(list(still_open)), max_tokens=3000, effort="medium", sample=sample,
+            guess_sheet(list(still_open), headlines), max_tokens=3000, sample=sample,
         )
-        guesses: dict[str, Guess] = {c: getattr(answer, c) for c in still_open}
+        guesses = {c: getattr(answer, c) for c in still_open}
         for clue in sorted(still_open.values(), key=lambda c: guesses[c.id].confidence, reverse=True):
             guess = guesses[clue.id]
             text = guess.guess.strip().upper()

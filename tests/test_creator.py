@@ -52,7 +52,7 @@ class FakeLLM:
             return Review(problems=[Problem(answer=first, problem="dull")] if self.reviews == 1 else [])
         if schema is Lesson:
             return Lesson(diagnosis="Nobody had a clue.", rules=["Name the place involved."])
-        blank = {"guess": "", "confidence": 0}
+        blank = {"story": "none of these", "guess": "", "confidence": 0}
         return schema.model_validate({line.split(":")[0]: blank for line in user.splitlines()[1:]})
 
 

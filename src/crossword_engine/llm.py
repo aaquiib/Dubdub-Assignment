@@ -109,7 +109,8 @@ class Groq:
                 except ValidationError:
                     problem = f"unusable answer ({data['choices'][0].get('finish_reason')})"
                     continue
-            self._record(model, 0)
+            # A 400 is an answer that was generated but came out malformed: it still costs tokens.
+            self._record(model, estimate if r.status_code == 400 else 0)
             problem = f"{r.status_code} {_error_text(r)}"
             if "too large" in problem:  # waiting cannot help
                 break
